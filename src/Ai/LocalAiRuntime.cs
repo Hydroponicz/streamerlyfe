@@ -136,7 +136,8 @@ public partial class LocalAiRuntime : Node
         var model = FindFile(Path.Combine(AiDir, "models"), "*.gguf");
         if (!File.Exists(exe) || model == null)
         {
-            SetState(Llm, AiServiceState.Missing, !File.Exists(exe) ? $"{Exe("llama-server")} not found in {Path.Combine(AiDir, "llm")}" : $"no .gguf model in {Path.Combine(AiDir, "models")}");
+            SetState(Llm, AiServiceState.Missing, (!File.Exists(exe) ? $"{Exe("llama-server")} not found in {Path.Combine(AiDir, "llm")}" : $"no .gguf model in {Path.Combine(AiDir, "models")}")
+                + (OS.HasFeature("editor") ? ". Download the AI files once with: python tools/fetch_ai.py" : ". The game's ai folder is incomplete; reinstall the game."));
             return;
         }
 
