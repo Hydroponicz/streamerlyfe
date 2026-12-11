@@ -141,8 +141,11 @@ public partial class LocalAiRuntime : Node
             return;
         }
 
-        // Try the GPU first (llama.cpp fits as many layers as free VRAM allows), then plain CPU.
-        var attempts = Settings.Current.LlmUseGpu ? new[] { true, false } : new[] { false };
+        // Ask llama.cpp which GPUs it can use, then try the best one first (llama.cpp fits as many
+        // layers as free VRAM allows), then plain CPU.
+        GpuDevice gpuDev = Settings.Current.LlmUseGpu ? await Task.Run(() => PickGpu(exe)) : null;
+        if (gen != Llm.Generation || _stopping) return;
+        var attempts = gpuDev != null ? new[] { true, false } : new[] { false };
         foreach (bool gpu in attempts)
         {
             if (gen != Llm.Generation || _stopping) return;
@@ -155,17 +158,19 @@ public partial class LocalAiRuntime : Node
                 "--no-webui", "--cache-ram", "512",
             };
             if (gpu)
-                args.AddRange(new[] { "--fit-target", "1536" }); // leave ~1.5 GB of VRAM for the game itself
-            if (!gpu)
+                args.AddRange(new[]
+                {
+                    "--device", gpuDev.Id,          // only the chosen GPU, never split onto an integrated one
+                    "--fit-target", "1536",        // leave ~1.5 GB of VRAM for the game itself
+                });
+            else
                 args.AddRange(new[] { "--device", "none", "-ngl", "0", "-t", Math.Max(2, System.Environment.ProcessorCount / 2 - 1).ToString() });
 
-            string gpuName = null, offload = null;
-            SetState(Llm, AiServiceState.Starting, gpu ? "loading model (GPU)" : "loading model (CPU)");
+            string offload = null;
+            SetState(Llm, AiServiceState.Starting, gpu ? $"loading model on {gpuDev.Name}" : "loading model (CPU)");
             if (!Launch(Llm, exe, args, "llm.log", line =>
                 {
-                    var m = Regex.Match(line, @"ggml_vulkan: 0 = (.+?) \(");
-                    if (m.Success) gpuName = m.Groups[1].Value;
-                    m = Regex.Match(line, @"offloaded (\d+)/(\d+) layers to GPU");
+                    var m = Regex.Match(line, @"offloaded (\d+)/(\d+) layers to GPU");
                     if (m.Success) offload = m.Groups[1].Value + "/" + m.Groups[2].Value;
                 }))
                 continue;
@@ -173,9 +178,9 @@ public partial class LocalAiRuntime : Node
             Llm.BaseUrl = $"http://127.0.0.1:{port}";
             if (await WaitReady(Llm, gen, Llm.BaseUrl + "/health", requireOk: true))
             {
-                string where = !gpu ? "CPU"
-                    : offload == null || offload.StartsWith("0/") ? "CPU"
-                    : $"GPU {offload} layers" + (gpuName != null ? $", {gpuName}" : "");
+                string where = !gpu ? (Settings.Current.LlmUseGpu ? "CPU, no usable GPU found" : "CPU")
+                    : offload != null && offload.StartsWith("0/") ? "CPU, GPU too full"
+                    : $"GPU: {gpuDev.Name}" + (offload != null && offload.Split('/')[0] != offload.Split('/')[1] ? $", {offload} layers" : "");
                 SetState(Llm, AiServiceState.Ready, where);
                 GD.Print($"[AI] LLM ready on {Llm.BaseUrl} ({where}) using {Path.GetFileName(model)}");
                 WatchForCrash(Llm, gen, () => RunLlmAsync(++Llm.Generation));
@@ -186,6 +191,53 @@ public partial class LocalAiRuntime : Node
             Stop(Llm);
         }
         SetState(Llm, AiServiceState.Failed, $"could not start, see {LogPath("llm.log")}");
+    }
+
+    // ------------------------------------------------------------------ GPU choice
+
+    private record GpuDevice(string Id, string Name, long TotalMiB, long FreeMiB);
+
+    private static readonly string[] DedicatedHints = { "NVIDIA", "GeForce", "RTX", "GTX", "Quadro", "Radeon RX", "Radeon Pro", "Arc A", "Arc B" };
+
+    /// <summary>
+    /// Runs "llama-server --list-devices" (lines like "  Vulkan0: NVIDIA GeForce RTX 3060 (12288 MiB, 11200 MiB free)")
+    /// and picks the dedicated GPU with the most free memory, so laptops never put the model on the integrated GPU.
+    /// </summary>
+    private static GpuDevice PickGpu(string exe)
+    {
+        var devices = new List<GpuDevice>();
+        try
+        {
+            var psi = new ProcessStartInfo(exe)
+            {
+                WorkingDirectory = Path.GetDirectoryName(exe)!,
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+            };
+            psi.ArgumentList.Add("--list-devices");
+            if (!OperatingSystem.IsWindows()) psi.Environment["LD_LIBRARY_PATH"] = psi.WorkingDirectory;
+            using var p = Process.Start(psi);
+            if (p == null) return null;
+            var errTask = p.StandardError.ReadToEndAsync();
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(30000)) { try { p.Kill(true); } catch { /* gone */ } return null; }
+            foreach (var line in (outTask.Result + "\n" + errTask.Result).Split('\n'))
+            {
+                var m = Regex.Match(line, @"^\s+(\S+): (.+) \((\d+) MiB, (\d+) MiB free\)");
+                if (m.Success && !m.Groups[1].Value.StartsWith("CPU", StringComparison.OrdinalIgnoreCase))
+                    devices.Add(new GpuDevice(m.Groups[1].Value, m.Groups[2].Value.Trim(), long.Parse(m.Groups[3].Value), long.Parse(m.Groups[4].Value)));
+            }
+        }
+        catch (Exception e)
+        {
+            GD.PushWarning($"[AI] Could not list GPUs: {e.Message}");
+            return null;
+        }
+        GD.Print("[AI] GPUs: " + (devices.Count == 0 ? "none" : string.Join("; ", devices.Select(d => $"{d.Id} {d.Name} {d.FreeMiB}/{d.TotalMiB} MiB free"))));
+        return devices
+            .OrderByDescending(d => DedicatedHints.Any(h => d.Name.Contains(h, StringComparison.OrdinalIgnoreCase)))
+            .ThenByDescending(d => d.FreeMiB)
+            .FirstOrDefault();
     }
 
     // ------------------------------------------------------------------ whisper-server
