@@ -23,8 +23,26 @@ public partial class TestBot : Node
         "Quick, say hi to my viewers!",
     };
 
+    private bool _voiceTested;
+
+    /// <summary>Speaks a line with an NPC voice (Piper), then hears it back (whisper) through the game's own code.</summary>
+    private async void VoiceRoundTrip()
+    {
+        var ai = AiServices.Instance;
+        if (!ai.Tts.IsAvailable || !ai.Stt.IsAvailable) return;
+        _voiceTested = true;
+        const string line = "Welcome to the Tipsy Pixel, try the blue screen.";
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var wav = await ai.Tts.SynthesizeAsync(line, 0);
+        if (wav == null) { GD.Print("[TestBot] Voice round trip: Piper produced nothing"); return; }
+        double tts = sw.Elapsed.TotalSeconds;
+        var heard = await ai.Stt.TranscribeAsync(WavUtil.ToWhisperWav(wav.Data, wav.MixRate, false));
+        GD.Print($"[TestBot] Voice round trip: said \"{line}\", heard \"{heard}\" (Piper {tts:0.0}s, {wav.Data.Length / 2 / (double)wav.MixRate:0.0}s of audio; whisper {sw.Elapsed.TotalSeconds - tts:0.0}s)");
+    }
+
     public override void _Process(double delta)
     {
+        if (!_voiceTested) VoiceRoundTrip();
         var m = MatchManager.Instance;
         var session = LocalSession.Instance;
         if (!m.Running || session?.Me == null) return;

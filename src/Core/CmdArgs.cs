@@ -11,6 +11,8 @@ namespace StreamerLyfe;
 ///   --autostart=N          host starts the match once N players are in the lobby and ready
 ///   --autoready            mark this player ready on joining
 ///   --no-ai                disable LLM, speech-to-text and text-to-speech for this run
+///   --ai-debug             print every LLM reply and its latency
+///   --ai-dir=PATH          use the bundled AI programs and models in PATH instead of ./ai
 ///   --match-seconds=N      override match length (host)
 ///   --connect-chat         host connects to the configured live chat right away
 ///   --testbot              dev: a bot plays for you (see src/Dev/TestBot.cs)

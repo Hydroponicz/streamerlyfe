@@ -213,10 +213,30 @@ public partial class LocalSession : Node
         Judge.OnNpcReply(npc.DisplayName, reply);
     }
 
+    /// <summary>NPC lines are spoken by Piper and shown in subtitles, so emoji and pictographs go.</summary>
+    public static string StripEmoji(string text)
+    {
+        var sb = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsSurrogate(c)) continue;                                   // almost all emoji
+            if (c == '\u200d' || (c >= '\ufe00' && c <= '\ufe0f')) continue;     // joiners, variation selectors
+            if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.OtherSymbol) continue; // ☺ ★ ♥ ...
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
     private static string CleanReply(string reply)
     {
         if (string.IsNullOrWhiteSpace(reply)) return null;
-        reply = reply.Replace("\n", " ").Trim().Trim('"', '“', '”').Trim();
+        reply = reply.Replace("\n", " ");
+        // *stage directions* go; a short *emphasis* keeps its words
+        reply = System.Text.RegularExpressions.Regex.Replace(reply, @"\*([^*]{0,80})\*",
+            m => m.Groups[1].Value.Trim().Split(' ').Length <= 2 ? m.Groups[1].Value : " ");
+        reply = StripEmoji(reply);
+        reply = System.Text.RegularExpressions.Regex.Replace(reply, @"\s{2,}", " ").Trim().Trim('"', '“', '”').Trim();
         if (reply.Length > 260) reply = reply[..260];
         return reply.Length == 0 ? null : ContentFilter.Clean(reply);
     }

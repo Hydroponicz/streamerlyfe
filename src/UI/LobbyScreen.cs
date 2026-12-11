@@ -84,6 +84,7 @@ public partial class LobbyScreen : Control
 
         v.AddChild(UiKit.Label("LOBBY", 40, UiKit.Accent));
         v.AddChild(UiKit.Label(Net.IsHost ? "You are hosting. Friends join with your IP address." : "Connected to host.", 16, new Color(0.8f, 0.8f, 0.9f)));
+        v.AddChild(new AiStatusLabel(14) { HorizontalAlignment = HorizontalAlignment.Left });
         v.AddChild(UiKit.Label("Streamers (max 4)", 22));
         _roster = UiKit.VBox(4);
         v.AddChild(_roster);

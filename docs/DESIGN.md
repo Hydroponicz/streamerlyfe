@@ -12,6 +12,7 @@ Nothing beyond this list should be treated as decided; numbers in `src/Core/Tuni
 | Camera | First person from the selfie stick. Front-facing (selfie) by default, C flips it outward |
 | Talking to NPCs | Voice (push-to-talk) and typed text |
 | LLM | Local model; **each PC runs its own** (NPC talk for its player, its own virtual chat, its own challenge judge) |
+| Shipping the AI | **Bundled inside the game download, Windows only**: llama.cpp + Qwen3-4B (~2.5 GB, Apache 2.0), whisper.cpp + base.en for speech, Piper + a CC BY 4.0 multi-speaker voice for NPC voices. Started and stopped by the game; players install nothing |
 | Real chat | Host's channel only (Twitch, YouTube or Kick) |
 | Real chat challenges | Chatters submit with `!challenge <idea>`, then vote (`1`/`2`/`3` or `!vote N`). **All players race** to complete the winner. 1st/2nd/3rd/4th get decreasing rewards |
 | Judging challenges | Both: exact phrase match for "say X" challenges (and only the named NPC counts if one is named), local LLM judge for everything else |
@@ -23,6 +24,12 @@ Nothing beyond this list should be treated as decided; numbers in `src/Core/Tuni
 | Kick integration | Official webhooks through a small relay deployed on Railway behind the owner's domain |
 
 ## How the prototype implements it
+
+- **Bundled AI:** `LocalAiRuntime` starts `ai/llm/llama-server` and `ai/whisper/whisper-server` on free loopback ports
+  at launch (GPU first, CPU fallback, below-normal priority, Windows job object so they die with the game) and finds
+  `ai/piper/piper` plus the voice list. The LLM client speaks the OpenAI-compatible `/v1/chat/completions` API, so
+  **Settings > AI > External servers** can point it at Ollama, LM Studio or any llama-server instead. Thinking is off
+  (`--reasoning off`) and replies are cleaned of emoji and `*stage directions*` before subtitles and voice.
 
 - **Audience model (host, once a second):** viewers drift toward `(15 + followers*0.08) * (1 + hype) * collab bonus`;
   followers change by `viewers * 0.02 * (hype + 0.25)`, so a bored chat (hype below -0.25) loses followers.

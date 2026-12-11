@@ -9,10 +9,12 @@ public partial class SettingsPanel : Control
 {
     public Action OnClosed;
 
-    private LineEdit _ollamaUrl, _model, _whisperUrl, _piperPath, _twitch, _ytKey, _ytVideo, _kickSlug, _kickRelay, _kickRelayKey, _kickRoom;
-    private CheckBox _llm, _stt, _tts;
+    private LineEdit _llmUrl, _model, _whisperUrl, _piperPath, _twitch, _ytKey, _ytVideo, _kickSlug, _kickRelay, _kickRelayKey, _kickRoom;
+    private CheckBox _llm, _stt, _tts, _gpu;
     private TextEdit _voices;
-    private OptionButton _platform, _kickMode;
+    private OptionButton _platform, _kickMode, _aiSource;
+    private Label _aiStatus;
+    private Control[] _externalRows;
     private HSlider _sens;
     private Label _testResult;
 
@@ -40,32 +42,47 @@ public partial class SettingsPanel : Control
         _sens = new HSlider { MinValue = 0.0005, MaxValue = 0.008, Step = 0.0001, Value = s.MouseSensitivity, CustomMinimumSize = new Vector2(300, 30) };
         v.AddChild(UiKit.Row("Mouse sensitivity", _sens));
 
-        Section(v, "Local LLM (Ollama) - runs on this PC");
-        _llm = new CheckBox { Text = "Enabled", ButtonPressed = s.LlmEnabled };
+        Section(v, "AI (runs on this PC)");
+        _aiSource = new OptionButton();
+        _aiSource.AddItem("Bundled with the game (recommended)");
+        _aiSource.AddItem("External servers I run myself");
+        _aiSource.Selected = (int)s.AiSource;
+        _aiSource.ItemSelected += _ => UpdateExternalRows();
+        v.AddChild(UiKit.Row("AI source", _aiSource));
+        _aiStatus = UiKit.Label("", 16, new Color(0.8f, 0.9f, 1f));
+        _aiStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        v.AddChild(UiKit.Row("Status", _aiStatus));
+        _llm = new CheckBox { Text = "NPC brains and virtual chat (LLM)", ButtonPressed = s.LlmEnabled };
         v.AddChild(UiKit.Row("LLM", _llm));
-        _ollamaUrl = UiKit.Edit(s.OllamaUrl);
-        v.AddChild(UiKit.Row("Ollama URL", _ollamaUrl));
-        _model = UiKit.Edit(s.OllamaModel, "llama3.2:3b");
-        v.AddChild(UiKit.Row("Model", _model));
+        _gpu = new CheckBox { Text = "Use the graphics card (turn off if the game stutters or the AI fails to start)", ButtonPressed = s.LlmUseGpu };
+        v.AddChild(UiKit.Row("GPU", _gpu));
+        _stt = new CheckBox { Text = "Push-to-talk speech recognition", ButtonPressed = s.SttEnabled };
+        v.AddChild(UiKit.Row("Speech to text", _stt));
+        _tts = new CheckBox { Text = "NPC voices", ButtonPressed = s.TtsEnabled };
+        v.AddChild(UiKit.Row("Text to speech", _tts));
         var testRow = UiKit.HBox();
-        testRow.AddChild(UiKit.Button("Test Ollama", TestOllama, 17));
+        testRow.AddChild(UiKit.Button("Test AI", TestLlm, 17));
         _testResult = UiKit.Label("", 16, new Color(0.8f, 1f, 0.8f));
         _testResult.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _testResult.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         testRow.AddChild(_testResult);
         v.AddChild(testRow);
 
-        Section(v, "Voice");
-        _stt = new CheckBox { Text = "Push-to-talk speech recognition (whisper.cpp server)", ButtonPressed = s.SttEnabled };
-        v.AddChild(UiKit.Row("Speech to text", _stt));
-        _whisperUrl = UiKit.Edit(s.WhisperUrl);
-        v.AddChild(UiKit.Row("Whisper URL", _whisperUrl));
-        _tts = new CheckBox { Text = "NPC voices (Piper)", ButtonPressed = s.TtsEnabled };
-        v.AddChild(UiKit.Row("Text to speech", _tts));
-        _piperPath = UiKit.Edit(s.PiperPath, "path to piper executable");
-        v.AddChild(UiKit.Row("Piper executable", _piperPath));
-        _voices = new TextEdit { Text = string.Join("\n", s.PiperVoices), CustomMinimumSize = new Vector2(0, 90), PlaceholderText = "One .onnx voice model path per line" };
-        v.AddChild(UiKit.Row("Piper voices", _voices));
+        _llmUrl = UiKit.Edit(s.ExternalLlmUrl, "http://127.0.0.1:11434");
+        _model = UiKit.Edit(s.ExternalLlmModel, "model name, e.g. qwen3:4b");
+        _whisperUrl = UiKit.Edit(s.ExternalWhisperUrl);
+        _piperPath = UiKit.Edit(s.ExternalPiperPath, "path to piper executable");
+        _voices = new TextEdit { Text = string.Join("\n", s.ExternalPiperVoices), CustomMinimumSize = new Vector2(0, 90), PlaceholderText = "One voice per line: model.onnx or model.onnx#speaker" };
+        _externalRows = new Control[]
+        {
+            UiKit.Row("LLM server URL", _llmUrl),
+            UiKit.Row("LLM model", _model),
+            UiKit.Row("Whisper URL", _whisperUrl),
+            UiKit.Row("Piper executable", _piperPath),
+            UiKit.Row("Piper voices", _voices),
+        };
+        foreach (var row in _externalRows) v.AddChild(row);
+        UpdateExternalRows();
 
         Section(v, "Real livestream chat (host only)");
         _platform = new OptionButton();
@@ -110,14 +127,19 @@ public partial class SettingsPanel : Control
     {
         var s = Settings.Current;
         s.MouseSensitivity = (float)_sens.Value;
+        bool restartAi = s.AiSource != (AiSource)_aiSource.Selected || s.LlmEnabled != _llm.ButtonPressed
+                         || s.LlmUseGpu != _gpu.ButtonPressed || s.SttEnabled != _stt.ButtonPressed || s.TtsEnabled != _tts.ButtonPressed;
+        s.AiSource = (AiSource)_aiSource.Selected;
         s.LlmEnabled = _llm.ButtonPressed;
-        s.OllamaUrl = _ollamaUrl.Text.Trim();
-        s.OllamaModel = _model.Text.Trim();
+        s.LlmUseGpu = _gpu.ButtonPressed;
         s.SttEnabled = _stt.ButtonPressed;
-        s.WhisperUrl = _whisperUrl.Text.Trim();
         s.TtsEnabled = _tts.ButtonPressed;
-        s.PiperPath = _piperPath.Text.Trim();
-        s.PiperVoices = _voices.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        s.ExternalLlmUrl = _llmUrl.Text.Trim();
+        s.ExternalLlmModel = _model.Text.Trim();
+        s.ExternalWhisperUrl = _whisperUrl.Text.Trim();
+        s.ExternalPiperPath = _piperPath.Text.Trim();
+        s.ExternalPiperVoices = _voices.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        if (restartAi) AiServices.Instance.Runtime.Restart();
         s.LiveChatPlatform = (ChatPlatform)_platform.Selected;
         s.TwitchChannel = _twitch.Text.Trim();
         s.YouTubeApiKey = _ytKey.Text.Trim();
@@ -129,10 +151,32 @@ public partial class SettingsPanel : Control
         s.KickChatroomId = _kickRoom.Text.Trim();
     }
 
-    private async void TestOllama()
+    public override void _EnterTree() => AiServices.Instance.Runtime.Changed += RefreshStatus;
+    public override void _ExitTree() => AiServices.Instance.Runtime.Changed -= RefreshStatus;
+
+    private void RefreshStatus()
+    {
+        if (_aiStatus == null) return;
+        var rt = AiServices.Instance.Runtime;
+        _aiStatus.Text = rt.Summary() + (rt.Llm.State is AiServiceState.Missing or AiServiceState.Failed ? $"\n{rt.Llm.Detail}" : "");
+    }
+
+    private void UpdateExternalRows()
+    {
+        bool external = _aiSource.Selected == (int)AiSource.External;
+        foreach (var row in _externalRows) row.Visible = external;
+        RefreshStatus();
+    }
+
+    private async void TestLlm()
     {
         Apply();
         _testResult.Text = "Testing...";
+        if (AiServices.Instance.Runtime.Llm.State == AiServiceState.Starting)
+        {
+            _testResult.Text = "The AI is still warming up. Try again in a few seconds.";
+            return;
+        }
         var result = await AiServices.Instance.Llm.TestAsync();
         if (IsInstanceValid(this)) _testResult.Text = result;
     }

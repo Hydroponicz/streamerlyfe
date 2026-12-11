@@ -11,6 +11,8 @@ public enum ChatPlatform { None = 0, Twitch = 1, YouTube = 2, Kick = 3 }
 
 public enum KickMode { Relay = 0, UnofficialPusher = 1 }
 
+public enum AiSource { Bundled = 0, External = 1 }
+
 /// <summary>Per-PC settings, saved to user://settings.json.</summary>
 public class GameSettings
 {
@@ -20,21 +22,24 @@ public class GameSettings
     public int Port { get; set; } = 7777;
     public float MouseSensitivity { get; set; } = 0.0025f;
 
-    // Local LLM (Ollama). Every PC runs its own model.
+    // Local AI. Bundled = the llama.cpp / whisper.cpp / Piper programs and models in the game's
+    // ai/ folder, started automatically. External = servers you run yourself (Ollama, LM Studio,
+    // llama-server, whisper-server, your own Piper).
+    public AiSource AiSource { get; set; } = AiSource.Bundled;
     public bool LlmEnabled { get; set; } = true;
-    public string OllamaUrl { get; set; } = "http://127.0.0.1:11434";
-    public string OllamaModel { get; set; } = "llama3.2:3b";
+    public bool LlmUseGpu { get; set; } = true;
     public float VirtualChatIntervalSec { get; set; } = 7f;
-
-    // Speech to text (whisper.cpp server)
     public bool SttEnabled { get; set; } = true;
-    public string WhisperUrl { get; set; } = "http://127.0.0.1:8080/inference";
-
-    // Text to speech (Piper)
     public bool TtsEnabled { get; set; } = true;
-    public string PiperPath { get; set; } = "piper";
-    /// <summary>Paths to Piper .onnx voice models. NPCs pick one by index.</summary>
-    public string[] PiperVoices { get; set; } = Array.Empty<string>();
+
+    // External servers (only used when AiSource is External)
+    /// <summary>Base URL of any OpenAI-compatible server: Ollama http://127.0.0.1:11434, LM Studio http://127.0.0.1:1234, llama-server.</summary>
+    public string ExternalLlmUrl { get; set; } = "http://127.0.0.1:11434";
+    public string ExternalLlmModel { get; set; } = "qwen3:4b";
+    public string ExternalWhisperUrl { get; set; } = "http://127.0.0.1:8080/inference";
+    public string ExternalPiperPath { get; set; } = "piper";
+    /// <summary>Piper voices as "model.onnx" or "model.onnx#speaker". NPCs pick one by index.</summary>
+    public string[] ExternalPiperVoices { get; set; } = Array.Empty<string>();
 
     // Real livestream chat (only used by the host)
     public ChatPlatform LiveChatPlatform { get; set; } = ChatPlatform.None;

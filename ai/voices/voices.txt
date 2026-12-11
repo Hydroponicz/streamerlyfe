@@ -1,0 +1,15 @@
+# NPC voices for Piper. Line N is the voice of the NPC whose Voice index is N (src/Npc/NpcPersona.cs).
+# Format: model.onnx#speaker   (en_US-libritts_r-medium has 904 speakers, numbered 0-903)
+# Picked by measured pitch and speaking pace; change the numbers freely to re-cast.
+en_US-libritts_r-medium.onnx#400   // 0  Gus, bartender: low voice
+en_US-libritts_r-medium.onnx#550   // 1  Marisol, barista: high, fast talker
+en_US-libritts_r-medium.onnx#805   // 2  Big Tony, hot dog vendor: deepest voice
+en_US-libritts_r-medium.onnx#800   // 3  Officer Dobbs, security: low voice
+en_US-libritts_r-medium.onnx#290   // 4  Priya, startup employee: high, fast talker
+en_US-libritts_r-medium.onnx#605   // 5  Walter, retired grandpa: low, slowest talker
+en_US-libritts_r-medium.onnx#30    // 6  Kayla, fitness influencer: high voice
+en_US-libritts_r-medium.onnx#720   // 7  Dmitri, tourist: low, unhurried
+en_US-libritts_r-medium.onnx#255   // 8  Gloria, businesswoman: high, quick
+en_US-libritts_r-medium.onnx#870   // 9  Jax, skater: low, laid-back
+en_US-libritts_r-medium.onnx#385   // 10 Mr. Pemberton, pigeon man: low-ish voice
+en_US-libritts_r-medium.onnx#315   // 11 Lucy, busker: highest, slow and dreamy

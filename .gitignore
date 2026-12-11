@@ -15,3 +15,12 @@ mono_crash.*
 # OS
 .DS_Store
 Thumbs.db
+
+# Bundled AI (tools/fetch_ai.py downloads it; several GB)
+.ai-cache/
+ai/*
+!ai/.gdignore
+!ai/README.md
+!ai/voices/
+ai/voices/*
+!ai/voices/voices.txt

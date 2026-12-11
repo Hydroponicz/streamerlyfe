@@ -13,20 +13,22 @@ its hype drives your viewers and followers. Most followers when the timer ends w
 
 ## Quick start
 
-1. Install Godot **4.7.2 .NET** and the **.NET 8 SDK**.
-2. Open the project folder in Godot and press Play, or build from a terminal with `dotnet build`.
-3. One player clicks **Host game** (port 7777 UDP must be reachable: same LAN, port forwarding or a VPN like Tailscale/ZeroTier).
+1. Install Godot **4.7.2 .NET**, the **.NET 8 SDK** and Python 3.
+2. Download the bundled AI once (about 2.7 GB, not in git): `python tools/fetch_ai.py` (Windows) or
+   `python tools/fetch_ai.py --platform linux` (development on Linux; see [docs/SETUP.md](docs/SETUP.md)).
+3. Open the project folder in Godot and press Play, or build from a terminal with `dotnet build`.
+4. One player clicks **Host game** (port 7777 UDP must be reachable: same LAN, port forwarding or a VPN like Tailscale/ZeroTier).
    Others enter the host's IP and click **Join game**.
-4. Players customize and ready up; the host picks the match length and content filter and presses **Start match**.
+5. Players customize and ready up; the host picks the match length and content filter and presses **Start match**.
 
-The game runs without any AI installed (NPCs and chat fall back to canned lines), but it's meant to be played with the
-local AI stack; see [docs/SETUP.md](docs/SETUP.md):
+The AI ships **inside the game**: each player's PC starts its own copy automatically, with nothing to install. The main
+menu shows when it is warming up and when it is ready. Until it is ready (or if it can't start), NPCs and chat use canned lines.
 
 | Piece | Used for | Runs on |
 |---|---|---|
-| [Ollama](https://ollama.com) (default model `llama3.2:3b`) | NPC dialogue, virtual stream chat, challenge judge | every player's PC |
-| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) `whisper-server` | push-to-talk speech to NPCs | every player's PC |
-| [Piper](https://github.com/rhasspy/piper) | NPC voices | every player's PC |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` + Qwen3-4B-Instruct-2507 (bundled) | NPC dialogue, virtual stream chat, challenge judge | every player's PC (GPU, or CPU fallback) |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) `whisper-server` + `base.en` (bundled) | push-to-talk speech to NPCs | every player's PC |
+| [Piper](https://github.com/rhasspy/piper) + `libritts_r` voices (bundled) | NPC voices | every player's PC |
 | Twitch / YouTube / Kick chat | real chatters submit `!challenge` ideas and vote | host only |
 | `relay/` (deploy to Railway) | receives Kick's official chat webhooks for the game | your server |
 
@@ -52,7 +54,9 @@ src/Core        settings, tuning numbers, content filter, input map, command-lin
 src/Net         ENet host/join, lobby roster and appearance sync
 src/Match       host-authoritative match: timer, audience model, havoc, security, chat challenges
 src/Session     per-PC: NPC conversations, virtual chat, challenge judge, stream event log
-src/Ai          Ollama client, whisper.cpp speech-to-text, Piper text-to-speech, mic capture
+src/Ai          bundled AI runtime (starts/stops llama-server, whisper-server), LLM client, Piper TTS, mic capture
+ai/             the bundled AI programs and models (downloaded by tools/fetch_ai.py)
+tools/          fetch_ai.py (download the bundled AI), package_windows.py (put it next to the exported .exe)
 src/LiveChat    Twitch (IRC), YouTube (Data API), Kick (relay or unofficial websocket) readers
 src/World       gray-box downtown builder, physics props
 src/Npc         NPC cast and behavior
@@ -77,4 +81,6 @@ godot --path . -- --join=127.0.0.1 --name=Bob --autoready --testbot
 ```
 
 `--testbot` makes a bot walk to NPCs, talk, shove props and (on the host) send fake chat challenges and votes.
-`--no-ai` turns off the LLM, speech-to-text and text-to-speech for that run.
+`--no-ai` turns off the LLM, speech-to-text and text-to-speech for that run. Each copy of the game starts its own AI,
+so when testing several copies on one PC give all but one `--no-ai` (a second 2.5 GB model rarely fits).
+`--ai-debug` prints every LLM reply and how long it took.

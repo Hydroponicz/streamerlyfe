@@ -1,34 +1,67 @@
 # Setup guide
 
-Everything here is optional; the game runs without it but NPCs and the AI chat will use canned lines.
+## 1. Bundled AI (every player, automatic)
 
-## 1. Local LLM (every player)
+The game ships its own AI in an `ai/` folder next to the game's .exe, and starts it by itself:
 
-1. Install [Ollama](https://ollama.com/download).
-2. Pull a model: `ollama pull llama3.2:3b` (about 2 GB, runs on most 6 GB+ GPUs). Bigger models such as `llama3.1:8b`
-   give funnier, more consistent NPCs if your GPU has room.
-3. In the game: **Settings > Local LLM**, check the URL (`http://127.0.0.1:11434`) and model name, press **Test Ollama**.
+| Program | Model | Job |
+|---|---|---|
+| `ai/llm/llama-server` (llama.cpp) | `ai/models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf` | NPC dialogue, virtual chat, challenge judge |
+| `ai/whisper/whisper-server` (whisper.cpp) | `ai/models/ggml-base.en.bin` | push-to-talk speech recognition |
+| `ai/piper/piper` | `ai/voices/en_US-libritts_r-medium.onnx` | NPC voices (speaker per NPC in `ai/voices/voices.txt`) |
 
-Each PC runs its own model for its own player, so nobody's GPU has to serve four people.
+How it behaves:
 
-## 2. Push-to-talk speech recognition (every player)
+- At launch the two servers start on free `127.0.0.1` ports (never reachable from other PCs). The main menu, the lobby and
+  **Settings** show "warming up", then "ready (GPU ...)" or "ready (CPU)". Loading takes a few seconds from an SSD.
+- The LLM tries the graphics card first. llama.cpp puts as many layers in free VRAM as fit (the 4B model wants about
+  3 GB with its context) and keeps the rest on the CPU. If the GPU attempt fails it restarts on the CPU only.
+  **Settings > AI > GPU** forces CPU mode (for PCs where the game and the model fight over VRAM).
+- On CPU only, a reply takes several seconds (about 9 words a second on a 4-core laptop CPU). On a GPU it takes well under a second.
+- When the game quits the servers are stopped. On Windows they are also in a job object, so even a crash or Task Manager
+  kill takes them down with the game. A run that was killed on Linux is cleaned up at the next start.
+- Logs: `llm.log` and `whisper.log` in the game's user data folder (`%APPDATA%\Godot\app_userdata\StreamerLyfe\logs` on
+  Windows).
+- While the AI is warming up, or if it is missing or fails, NPCs and chat use canned lines and the game still works.
+- Each PC runs its own model for its own player, so nobody's GPU has to serve four people.
 
-1. Get [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and build or download `whisper-server`.
-2. Download a model, e.g. `ggml-base.en.bin`.
-3. Run: `whisper-server -m ggml-base.en.bin --port 8080`
-4. In the game: **Settings > Voice**, Whisper URL `http://127.0.0.1:8080/inference`.
+### Getting the files (developers)
 
-Hold **V** near an NPC, speak, release.
+The `ai/` folder is not in git (about 2.7 GB). Download it once:
 
-## 3. NPC voices (every player)
+```bash
+python tools/fetch_ai.py
+```
 
-1. Download the [Piper](https://github.com/rhasspy/piper/releases) binary for your OS.
-2. Download a few voices from [piper-voices](https://huggingface.co/rhasspy/piper-voices) (each voice is an `.onnx` file plus
-   its `.onnx.json`; keep them side by side).
-3. In the game: **Settings > Voice**, set the Piper executable path and paste one voice `.onnx` path per line.
-   NPCs get different voices from the list.
+That fetches the **Windows** build: llama.cpp `b13086` (Vulkan), whisper.cpp `v1.9.2`, Piper `2023.11.14-2`, the model,
+the speech model and the voice, each checked against a pinned SHA-256. Downloads are cached in `.ai-cache/`.
+Run it **on Windows**, so it can also copy the Microsoft Visual C++ runtime DLLs next to each program, because
+llama.cpp, whisper.cpp and Piper need them and not every PC has them. On another OS pass `--vc-runtime DIR` with a folder
+holding `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll`.
 
-## 4. Real livestream chat (host only)
+Options: `--model qwen3-4b` ships the original Qwen3-4B from Qwen's own repository instead of the July 2025
+Instruct-2507 update (the game turns thinking off either way). To develop on Linux:
+
+```bash
+python tools/fetch_ai.py --platform linux --whisper-bin path/to/whisper-server
+```
+
+whisper.cpp has no Linux release build: build it with `cmake -B build && cmake --build build --target whisper-server`
+in a whisper.cpp `v1.9.2` checkout, or leave out `--whisper-bin` to go without speech recognition.
+
+### Re-casting NPC voices
+
+`ai/voices/voices.txt` gives each NPC (by the `Voice` index in `src/Npc/NpcPersona.cs`) a speaker number from 0 to 903
+of the `libritts_r` voice. The current picks were chosen by measured pitch and pace and checked for clarity by
+running them through the speech recognizer; listen in game and change numbers freely.
+
+### Using your own servers instead
+
+**Settings > AI > AI source > External servers** points the game at servers you run: any OpenAI-compatible LLM
+server (Ollama `http://127.0.0.1:11434`, LM Studio `http://127.0.0.1:1234`, your own `llama-server`) with its model name,
+a `whisper-server` `/inference` URL, and a Piper executable with voices (`model.onnx` or `model.onnx#speaker`, one per line).
+
+## 2. Real livestream chat (host only)
 
 Set it up under **Settings > Real livestream chat**, then press **Connect chat** in the lobby. The status line shows the
 connection and the last few messages. Ideas chat sends with `!challenge` while you're in the lobby are kept for the first vote.
@@ -65,12 +98,33 @@ games are connected.
 **Unofficial fallback:** "Unofficial websocket" mode reads Kick's website chat socket directly with a numeric chatroom ID.
 It's undocumented and may break at any time; use it only for local testing.
 
-## 5. Hosting and joining
+## 3. Hosting and joining
 
 The host's port (default 7777, UDP) must be reachable by the others: same LAN, a port forward on the host's router,
 or a mesh VPN such as Tailscale or ZeroTier (then join with the host's VPN IP).
 
-## 6. Exporting builds
+## 4. Exporting a Windows build
 
-In Godot's export dialog, add `data/*` (or `*.txt`) under **Resources > Filters to export non-resource files** so the
-content filter's blocklist ships with the game.
+1. In Godot: **Project > Export**, add a **Windows Desktop** preset. Under **Resources > Filters to export non-resource
+   files** add `data/*` so the content filter's blocklist ships. (The `ai/` folder is skipped by Godot on purpose; it
+   is copied next to the .exe instead, because programs cannot run from inside the game's .pck.)
+2. Export to a folder, e.g. `build/windows/StreamerLyfe.exe`.
+3. Copy the AI next to it and check it is complete:
+
+   ```bash
+   python tools/package_windows.py build/windows/StreamerLyfe.exe --zip
+   ```
+
+   That gives `build/windows/ai/...` and, with `--zip`, a `StreamerLyfe-windows.zip` of the whole folder (about 2.8 GB).
+   Ship that folder or zip: the .exe, its `data_*` folder and `ai/` must stay side by side.
+
+Notes for publishing:
+
+- The game is about 2.8 GB, mostly the model. Steam handles this fine. itch.io's default upload limit is lower;
+  upload with their `butler` tool, and ask itch.io for a higher limit if needed.
+- `ai/licenses/THIRD_PARTY_NOTICES.txt` lists everything bundled and its license. Keep the `licenses` folder in the build
+  and credit the components in your store page or credits. Piper uses espeak-ng, which is GPL-3.0: it runs as part of a
+  separate program, and its source link is in the notices. Check this with whoever handles your licensing before a
+  commercial release.
+- The bundled programs are unsigned open-source builds. Some antivirus tools are suspicious of unsigned .exe files that
+  start other .exe files; signing your game's executable helps.

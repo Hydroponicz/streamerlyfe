@@ -36,6 +36,7 @@ public partial class MainMenu : Control
         var sub = UiKit.Label("IRL streaming party game - gray-box prototype", 18, new Color(0.85f, 0.85f, 0.95f));
         sub.HorizontalAlignment = HorizontalAlignment.Center;
         v.AddChild(sub);
+        v.AddChild(new AiStatusLabel());
         v.AddChild(new HSeparator());
 
         var s = Settings.Current;
