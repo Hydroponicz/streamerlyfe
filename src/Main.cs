@@ -37,6 +37,7 @@ public partial class Main : Node
         ShowMenu("");
         if (CmdArgs.Has("shotdir")) AddChild(new ShotTaker { Name = "ShotTaker" });
         if (CmdArgs.Has("npc-lab")) AddChild(new NpcLab { Name = "NpcLab" });
+        if (CmdArgs.Has("npc-traffic")) AddChild(new NpcTraffic { Name = "NpcTraffic" });
 
         if (CmdArgs.Has("host")) HostGame(Settings.Current.Port);
         else if (CmdArgs.Has("join"))

@@ -41,6 +41,10 @@ public partial class Npc : CharacterBody3D
     public bool IsSecurity => Persona.Role == NpcRole.Security;
     public bool IsWorker => Persona.Role is NpcRole.Bartender or NpcRole.Barista or NpcRole.Vendor;
     public string DisplayName => Persona.Name;
+    /// <summary>Follows a route (as opposed to staying at a work station).</summary>
+    public bool IsWalker => Waypoints.Count > 1;
+    /// <summary>Standing still on purpose at a waypoint.</summary>
+    public bool IsPausing => _pause > 0;
 
     public override void _Ready()
     {
@@ -108,6 +112,20 @@ public partial class Npc : CharacterBody3D
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, _netYaw, t), 0);
     }
 
+    // Walking: NPCs keep to the right of their route, steer around people and objects, and work
+    // themselves loose if they still end up blocked.
+    private const float LaneOffset = 0.6f;     // metres to the right of the route line
+    private const float LookAhead = 3.5f;      // how far ahead people are noticed
+    private const float PersonalSpace = 1.2f;  // closer than this, people push apart
+    private const uint ObstacleMask = (1u << 0) | (1u << 3);   // world geometry and props
+    private Vector3 _steerDir;
+    private float _stuck;
+    private float _sidestep;
+    private float _sidestepSign = 1f;
+    private float _giveUp;
+    /// <summary>Dev counters for --npc-traffic: times this NPC had to step aside / abandon a waypoint.</summary>
+    public int Sidesteps, Skips;
+
     /// <summary>Host only: one simulation step.</summary>
     public void HostTick(double delta, MatchManager match)
     {
@@ -115,6 +133,10 @@ public partial class Npc : CharacterBody3D
         Vector3 desiredDir = Vector3.Zero;
         float speed = 0f;
         float? faceYaw = null;
+        long ignorePlayer = 0;
+        bool onRoute = false;
+
+        if (_giveUp > 0) _giveUp -= dt;
 
         if (TalkHold > 0)
         {
@@ -126,23 +148,20 @@ public partial class Npc : CharacterBody3D
         {
             desiredDir = (target - GlobalPosition) with { Y = 0 };
             speed = Tuning.SecurityChaseSpeed;
+            ignorePlayer = ChaseTarget;   // run into the one being chased, around everyone else
         }
         else if (Waypoints.Count > 1)
         {
             if (_pause > 0) _pause -= dt;
             else
             {
-                var wp = Waypoints[_wp];
-                desiredDir = (wp - GlobalPosition) with { Y = 0 };
+                desiredDir = (LaneTarget() - GlobalPosition) with { Y = 0 };
                 speed = IsSecurity ? Tuning.SecurityWalkSpeed : 1.6f;
-                if (desiredDir.Length() < 0.6f)
-                {
-                    _wp = (_wp + 1) % Waypoints.Count;
-                    _pause = (float)GD.RandRange(0.5, IsSecurity ? 1.5 : 4.0);
-                }
+                onRoute = true;
+                if (desiredDir.Length() < 0.6f) NextWaypoint();
             }
         }
-        else if (Waypoints.Count == 1)
+        else if (Waypoints.Count == 1 && _giveUp <= 0)
         {
             // Workers drift back to their station.
             var d = (Waypoints[0] - GlobalPosition) with { Y = 0 };
@@ -153,17 +172,115 @@ public partial class Npc : CharacterBody3D
         var vel = Vector3.Zero;
         if (desiredDir.LengthSquared() > 0.0001f)
         {
-            vel = desiredDir.Normalized() * speed;
+            var dir = Steer(desiredDir.Normalized(), match, ignorePlayer);
+            _steerDir = _steerDir == Vector3.Zero ? dir : _steerDir.Lerp(dir, Mathf.Clamp(dt * 8f, 0, 1)).Normalized();
+            vel = _steerDir * speed;
             faceYaw ??= Mathf.Atan2(-vel.X, -vel.Z);
         }
+        else _steerDir = Vector3.Zero;
+
         vel += _knock;
         _knock = _knock.Lerp(Vector3.Zero, Mathf.Clamp(dt * 4f, 0, 1));
         vel.Y = IsOnFloor() ? -0.5f : Velocity.Y - Tuning.Gravity * dt;
         Velocity = vel;
+        var before = GlobalPosition;
         MoveAndSlide();
+
+        if (speed > 0f && _knock.LengthSquared() < 0.25f)
+            TrackStuck(dt, ((GlobalPosition - before) with { Y = 0 }).Length(), speed * dt, onRoute);
+        else
+            _stuck = 0f;
 
         if (faceYaw.HasValue)
             Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, faceYaw.Value, Mathf.Clamp(dt * 6f, 0, 1)), 0);
+    }
+
+    private void NextWaypoint()
+    {
+        _wp = (_wp + 1) % Waypoints.Count;
+        _pause = (float)GD.RandRange(0.5, IsSecurity ? 1.5 : 4.0);
+    }
+
+    /// <summary>The current waypoint, moved to the right-hand side of the leg that leads to it.</summary>
+    private Vector3 LaneTarget()
+    {
+        var wp = Waypoints[_wp];
+        var prev = Waypoints[(_wp + Waypoints.Count - 1) % Waypoints.Count];
+        var leg = (wp - prev) with { Y = 0 };
+        if (leg.LengthSquared() < 0.01f) return wp;
+        return wp + leg.Normalized().Cross(Vector3.Up) * LaneOffset;
+    }
+
+    /// <summary>
+    /// Bends the wanted direction around people ahead (passing on the right, like people on a sidewalk)
+    /// and around benches, bins and walls (three short feeler rays at knee height).
+    /// </summary>
+    private Vector3 Steer(Vector3 dir, MatchManager match, long ignorePlayer)
+    {
+        var right = dir.Cross(Vector3.Up);
+        var pos = GlobalPosition with { Y = 0 };
+
+        if (_sidestep > 0)
+            return (right * _sidestepSign + dir * 0.3f).Normalized();
+
+        var steer = Vector3.Zero;
+        void Person(Vector3 other)
+        {
+            var rel = (other with { Y = 0 }) - pos;
+            float dist = rel.Length();
+            if (dist > LookAhead || dist < 0.01f) return;
+            var away = -rel / dist;
+            if (dist < PersonalSpace) steer += away * (PersonalSpace - dist) * 2f;
+            float ahead = dir.Dot(rel) / dist;
+            if (ahead <= 0.2f) return;
+            // Someone clearly on our right: go left of them. Otherwise keep right.
+            float side = right.Dot(rel) > 0.3f ? -1f : 1f;
+            steer += right * side * ahead * (1f - dist / LookAhead) * 2.2f;
+        }
+        foreach (var npc in match.World.Npcs)
+            if (npc != this) Person(npc.GlobalPosition);
+        foreach (var (id, pc) in match.Players)
+            if (id != ignorePlayer && IsInstanceValid(pc)) Person(pc.GlobalPosition);
+
+        var space = GetWorld3D().DirectSpaceState;
+        bool Blocked(Vector3 d, float len)
+        {
+            var from = GlobalPosition + new Vector3(0, 0.35f, 0);
+            var q = PhysicsRayQueryParameters3D.Create(from, from + d * len, ObstacleMask, new Godot.Collections.Array<Rid> { GetRid() });
+            return space.IntersectRay(q).Count > 0;
+        }
+        bool front = Blocked(dir, 1.4f);
+        bool leftHit = Blocked((dir - right * 0.7f).Normalized(), 1.1f);
+        bool rightHit = Blocked((dir + right * 0.7f).Normalized(), 1.1f);
+        if (front) steer += (rightHit && !leftHit ? -right : right) * 2.5f;
+        else if (leftHit && !rightHit) steer += right * 0.8f;
+        else if (rightHit && !leftHit) steer -= right * 0.8f;
+
+        var result = dir + steer;
+        return result.LengthSquared() < 0.01f ? right : result.Normalized();
+    }
+
+    /// <summary>When an NPC barely moves although it is trying to walk: step sideways, then give up on that point.</summary>
+    private void TrackStuck(float dt, float moved, float expected, bool onRoute)
+    {
+        if (_sidestep > 0) _sidestep -= dt;
+        if (moved < expected * 0.35f) _stuck += dt;
+        else _stuck = Mathf.Max(0f, _stuck - dt * 2f);
+
+        if (_stuck > 0.8f && _sidestep <= 0)
+        {
+            _sidestep = 0.9f;
+            _sidestepSign = -_sidestepSign;   // alternate sides if the first try did not help
+            Sidesteps++;
+        }
+        if (_stuck > 4f)
+        {
+            _stuck = 0f;
+            _sidestep = 0f;
+            Skips++;
+            if (onRoute) NextWaypoint();
+            else if (Waypoints.Count == 1) _giveUp = 3f;   // workers stop trying for a moment
+        }
     }
 
     public void Knock(Vector3 impulse) => _knock = impulse with { Y = 0 };
