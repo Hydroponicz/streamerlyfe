@@ -14,6 +14,7 @@ public static class InputSetup
         AddKey("sprint", Key.Shift);
         AddKey("jump", Key.Space);
         AddKey("flip_camera", Key.C);
+        AddKey("raise_stick", Key.Q);
         AddKey("shove", Key.F);
         AddKey("push_to_talk", Key.V);
         AddKey("type_to_npc", Key.T);

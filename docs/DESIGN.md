@@ -9,7 +9,8 @@ Nothing beyond this list should be treated as decided; numbers in `src/Core/Tuni
 |---|---|
 | Engine | Godot 4.7.2, C# (.NET 8) |
 | Players | 1-4, online, each on their own PC (each streamer can broadcast their own view) |
-| Camera | First person from the selfie stick. Front-facing (selfie) by default, C flips it outward |
+| Camera | First person from the selfie stick. Front-facing (selfie) by default, C flips it outward. The mouse swings the stick around you, the wheel changes its length, Q holds it up high; the phone lags, bounces with steps and shakes slightly in the hand ("Camera wobble" setting, 0 = steady) |
+| Stream overlay | Full screen, styled like a phone IRL-streaming app in landscape. Game info (followers, security heat, strikes, challenge, leaderboard) is fitted into the app look; the connection and phone stats are decoration only |
 | Talking to NPCs | Voice (push-to-talk) and typed text |
 | LLM | Local model; **each PC runs its own** (NPC talk for its player, its own virtual chat, its own challenge judge) |
 | Shipping the AI | **Bundled inside the game download, Windows only**: llama.cpp + Qwen3-4B (~2.5 GB, Apache 2.0), whisper.cpp + base.en for speech, Piper + a CC BY 4.0 multi-speaker voice for NPC voices. Started and stopped by the game; players install nothing |

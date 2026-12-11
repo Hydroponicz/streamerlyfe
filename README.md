@@ -37,7 +37,9 @@ menu shows when it is warming up and when it is ready. Until it is ready (or if 
 | Key | Action |
 |---|---|
 | WASD, Shift, Space | move, sprint, jump |
-| Mouse | turn, raise and lower the selfie stick |
+| Mouse | swing the selfie stick around you (your body follows when you swing it far) and up/down |
+| Mouse wheel | extend / shorten the selfie stick |
+| hold Q | hold the stick up high (crowd shot) |
 | C | flip the camera between the selfie view and the outward view |
 | F / left click | shove (props, NPCs, other streamers) |
 | hold V | talk to the nearest NPC (voice) |
@@ -63,7 +65,7 @@ src/Npc         NPC cast and behavior
 src/Player      the streamer: movement, selfie-stick camera, shove
 src/Character   appearance data and the placeholder bean character
 src/UI          menu, settings, lobby, stream HUD, results
-src/Dev         test bot and screenshot helper (only active with --testbot / --shotdir)
+src/Dev         dev helpers: test bot, screenshots, NPC prompt lab, NPC traffic check (only active with their flags)
 relay/          ASP.NET service that relays Kick chat webhooks to the game (Dockerfile + railway.json)
 docs/           design notes and setup guide
 ```

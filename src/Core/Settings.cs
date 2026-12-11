@@ -21,6 +21,8 @@ public class GameSettings
     public string LastJoinAddress { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 7777;
     public float MouseSensitivity { get; set; } = 0.0025f;
+    /// <summary>Selfie stick lag, bounce and hand shake: 0 = steady camera, 1 = normal, 1.5 = extra.</summary>
+    public float CameraWobble { get; set; } = 1f;
 
     // Local AI. Bundled = the llama.cpp / whisper.cpp / Piper programs and models in the game's
     // ai/ folder, started automatically. External = servers you run yourself (Ollama, LM Studio,

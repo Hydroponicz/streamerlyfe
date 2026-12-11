@@ -15,7 +15,7 @@ public partial class SettingsPanel : Control
     private OptionButton _platform, _kickMode, _aiSource;
     private Label _aiStatus;
     private Control[] _externalRows;
-    private HSlider _sens;
+    private HSlider _sens, _wobble;
     private Label _testResult;
 
     public override void _Ready()
@@ -41,6 +41,9 @@ public partial class SettingsPanel : Control
         Section(v, "Controls");
         _sens = new HSlider { MinValue = 0.0005, MaxValue = 0.008, Step = 0.0001, Value = s.MouseSensitivity, CustomMinimumSize = new Vector2(300, 30) };
         v.AddChild(UiKit.Row("Mouse sensitivity", _sens));
+        _wobble = new HSlider { MinValue = 0, MaxValue = 1.5, Step = 0.05, Value = s.CameraWobble, CustomMinimumSize = new Vector2(300, 30) };
+        v.AddChild(UiKit.Row("Camera wobble", _wobble));
+        v.AddChild(UiKit.Label("Selfie stick lag, bounce and hand shake. Turn it down if it makes you feel sick.", 14, new Color(0.75f, 0.75f, 0.8f)));
 
         Section(v, "AI (runs on this PC)");
         _aiSource = new OptionButton();
@@ -127,6 +130,7 @@ public partial class SettingsPanel : Control
     {
         var s = Settings.Current;
         s.MouseSensitivity = (float)_sens.Value;
+        s.CameraWobble = (float)_wobble.Value;
         bool restartAi = s.AiSource != (AiSource)_aiSource.Selected || s.LlmEnabled != _llm.ButtonPressed
                          || s.LlmUseGpu != _gpu.ButtonPressed || s.SttEnabled != _stt.ButtonPressed || s.TtsEnabled != _tts.ButtonPressed;
         s.AiSource = (AiSource)_aiSource.Selected;

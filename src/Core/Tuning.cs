@@ -11,7 +11,20 @@ public static class Tuning
     public const float SprintSpeed = 6.8f;
     public const float JumpVelocity = 5.0f;
     public const float Gravity = 14f;
-    public const float StickLength = 1.45f;
+
+    // Selfie stick. The mouse swings the stick around you; the body follows once the stick is swung
+    // past StickFreeYaw, and is dragged along at StickMaxYaw. The phone lags behind on a spring.
+    public const float StickLengthDefault = 1.3f;
+    public const float StickLengthMin = 0.6f;
+    public const float StickLengthMax = 1.7f;
+    public const float StickLengthStep = 0.1f;   // per mouse wheel notch
+    public const float StickFreeYawDeg = 25f;
+    public const float StickMaxYawDeg = 70f;
+    public const float StickBodyFollow = 4f;     // how fast the body turns toward a swung-out stick
+    public const float StickSpring = 75f;        // stiffness of the stick's swing (higher = less lag)
+    public const float StickDamping = 0.55f;     // 1 = no overshoot, lower = more wobble when it settles
+    public const float StickRaisedPitch = 0.8f;  // radians up when the stick is held high
+    public const float StickShake = 0.007f;      // hand shake in radians at wobble 100%
     public const float ShoveRange = 1.6f;
     public const float ShoveCooldown = 0.8f;
     public const float ShovePropSpeed = 5f;       // velocity change applied to a shoved prop (m/s)

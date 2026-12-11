@@ -13,6 +13,14 @@ public partial class CharacterVisual : Node3D
     private float _wobbleT;
     private float _speed;
     private Node3D _footL, _footR;
+    private Node3D _stickArm, _stickHand;
+
+    /// <summary>Smoothed walking speed (m/s) and the waddle cycle, for things that move along with the steps.</summary>
+    public float Speed => _speed;
+    public float StepPhase => _wobbleT;
+
+    public static readonly Vector3 StickShoulder = new(0.36f, 1.08f, -0.08f);
+    public static readonly Vector3 StickHandRest = new(0.5f, 1.2f, -0.38f);
 
     public void Build(Appearance a, bool holdsStick = true)
     {
@@ -66,12 +74,13 @@ public partial class CharacterVisual : Node3D
         // Arm + hand that holds the selfie stick (right side)
         if (holdsStick)
         {
-            var arm = MeshKit.Capsule(0.07f, 0.5f, skin, new Vector3(0.43f, 1.02f, -0.18f));
-            arm.RotationDegrees = new Vector3(-60, 0, -20);
-            Body.AddChild(arm);
-            HandAnchor = new Node3D { Name = "Hand", Position = new Vector3(0.5f, 1.2f, -0.38f) };
+            _stickArm = MeshKit.Capsule(0.07f, 0.5f, skin, Vector3.Zero);
+            Body.AddChild(_stickArm);
+            HandAnchor = new Node3D { Name = "Hand", Position = StickHandRest };
             Body.AddChild(HandAnchor);
-            Body.AddChild(MeshKit.Sphere(0.09f, skin, HandAnchor.Position));
+            _stickHand = MeshKit.Sphere(0.09f, skin, Vector3.Zero);
+            HandAnchor.AddChild(_stickHand);
+            PoseStickHand(StickHandRest);
         }
         else
         {
@@ -119,6 +128,18 @@ public partial class CharacterVisual : Node3D
                 Body.AddChild(MeshKit.Sphere(0.06f, Colors.White, new Vector3(0.05f, top + 0.44f, 0)));
                 break;
         }
+    }
+
+    /// <summary>Moves the stick hand (in Body space) and stretches the arm from the shoulder to it.</summary>
+    public void PoseStickHand(Vector3 hand)
+    {
+        if (_stickArm == null) return;
+        HandAnchor.Position = hand;
+        var d = hand - StickShoulder;
+        float len = Mathf.Max(d.Length(), 0.05f);
+        var q = new Quaternion(Vector3.Up, d / len);
+        // The capsule mesh is 0.5 m long along its Y axis.
+        _stickArm.Transform = new Transform3D(new Basis(q) * Basis.FromScale(new Vector3(1, len / 0.5f, 1)), StickShoulder + d * 0.5f);
     }
 
     /// <summary>Called every frame with horizontal speed to make the bean waddle.</summary>
