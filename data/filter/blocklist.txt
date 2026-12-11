@@ -1,0 +1,6 @@
+# Always-on blocklist, used at every filter level (one entry per line, '*' suffix = prefix match).
+#
+# The built-in lists in src/Core/ContentFilter.cs cover common profanity. Slurs are NOT shipped in this
+# repository: before streaming publicly, paste a maintained list here (for example the open-source
+# "List of Dirty, Naughty, Obscene, and Otherwise Bad Words" or your platform's AutoMod terms).
+# Players can also add their own entries in user://filter_blocklist.txt without rebuilding the game.

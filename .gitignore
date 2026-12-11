@@ -1,0 +1,17 @@
+# Godot
+.godot/
+.import/
+export_presets.cfg
+*.translation
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+.idea/
+mono_crash.*
+
+# OS
+.DS_Store
+Thumbs.db

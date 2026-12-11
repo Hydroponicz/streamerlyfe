@@ -1,0 +1,52 @@
+; Engine configuration file.
+; Godot 4.7.2 (.NET / C#)
+
+config_version=5
+
+[application]
+
+config/name="StreamerLyfe"
+config/description="IRL-streaming party game with LLM NPCs and real livestream chat integration."
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+
+[audio]
+
+driver/enable_input=true
+
+[autoload]
+
+Net="*res://src/Net/NetworkManager.cs"
+Ai="*res://src/Ai/AiServices.cs"
+Match="*res://src/Match/MatchManager.cs"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[dotnet]
+
+project/assembly_name="StreamerLyfe"
+
+[editor_plugins]
+
+enabled=PackedStringArray()
+
+[layer_names]
+
+3d_physics/layer_1="World"
+3d_physics/layer_2="Players"
+3d_physics/layer_3="Npcs"
+3d_physics/layer_4="Props"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=1
