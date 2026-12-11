@@ -178,7 +178,7 @@ public partial class LocalSession : Node
 
             var messages = new List<LlmMessage> { new("system", Prompts.NpcSystem(npc, Me.DisplayName)) };
             messages.AddRange(hist.TakeLast(12));
-            var reply = await AiServices.Instance.Llm.ChatAsync(messages, LlmPriority.Dialogue, temperature: 0.9f, maxTokens: 90);
+            var reply = await AiServices.Instance.Llm.ChatAsync(messages, LlmPriority.Dialogue, temperature: DialogueTemperature, maxTokens: 90);
             reply = CleanReply(reply) ?? FallbackReplies[_rng.Next(FallbackReplies.Length)];
             hist.Add(new LlmMessage("assistant", reply));
             if (hist.Count > 24) hist.RemoveRange(0, hist.Count - 24);
@@ -205,7 +205,7 @@ public partial class LocalSession : Node
             new("system", Prompts.NpcSystem(npc, Me.DisplayName)),
             new("user", Prompts.NpcShovedUser(Me.DisplayName)),
         };
-        var reply = CleanReply(await AiServices.Instance.Llm.ChatAsync(messages, LlmPriority.Dialogue, temperature: 1.0f, maxTokens: 50))
+        var reply = CleanReply(await AiServices.Instance.Llm.ChatAsync(messages, LlmPriority.Dialogue, temperature: 0.8f, maxTokens: 50))
                     ?? new[] { "HEY! Watch it!", "Did you just shove me?!", "Unbelievable!", "SECURITY!" }[_rng.Next(4)];
         if (!IsInstanceValid(npc)) return;
         MatchManager.Instance.BroadcastNpcSaid(npc.Index, reply, Me.PeerId);
@@ -228,13 +228,27 @@ public partial class LocalSession : Node
         return sb.ToString();
     }
 
-    private static string CleanReply(string reply)
+    /// <summary>Lower is more consistent and grounded, higher is more surprising (and more random).</summary>
+    public const float DialogueTemperature = 0.7f;
+
+    // "laughs", "sips water", "leans in", "wiping the counter": lowercase third-person verb or -ing first
+    private static readonly System.Text.RegularExpressions.Regex ActionStart = new(
+        @"^[a-z]+(?:s|ing)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>True for an action like *laughs*, false for spoken words like *I am a potato* or *really*.</summary>
+    private static bool IsStageDirection(string inner)
+    {
+        inner = inner.Trim();
+        return ActionStart.IsMatch(inner) && inner != "yes" && inner != "this" && inner != "is";
+    }
+
+    public static string CleanReply(string reply)
     {
         if (string.IsNullOrWhiteSpace(reply)) return null;
         reply = reply.Replace("\n", " ");
-        // *stage directions* go; a short *emphasis* keeps its words
+        // *laughs* / *sips water* (actions) go; *I am a potato* or *really* (spoken words) keep their text
         reply = System.Text.RegularExpressions.Regex.Replace(reply, @"\*([^*]{0,80})\*",
-            m => m.Groups[1].Value.Trim().Split(' ').Length <= 2 ? m.Groups[1].Value : " ");
+            m => IsStageDirection(m.Groups[1].Value) ? " " : m.Groups[1].Value);
         reply = StripEmoji(reply);
         reply = System.Text.RegularExpressions.Regex.Replace(reply, @"\s{2,}", " ").Trim().Trim('"', '“', '”').Trim();
         if (reply.Length > 260) reply = reply[..260];

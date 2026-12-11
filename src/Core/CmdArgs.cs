@@ -16,6 +16,7 @@ namespace StreamerLyfe;
 ///   --match-seconds=N      override match length (host)
 ///   --connect-chat         host connects to the configured live chat right away
 ///   --testbot              dev: a bot plays for you (see src/Dev/TestBot.cs)
+///   --npc-lab[=Gus,Lucy]   dev: scripted chat with NPCs through the real prompts, print replies, quit
 ///   --shotdir=PATH         dev: save screenshots and quit (see src/Dev/ShotTaker.cs)
 /// </summary>
 public static class CmdArgs
